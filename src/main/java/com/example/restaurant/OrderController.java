@@ -36,6 +36,11 @@ public class OrderController {
         return orderService.update(id, request);
     }
 
+    @PutMapping("/{id}/status")
+    public OrderResponse changeStatus(@PathVariable Long id, @Valid @RequestBody StatusRequest request) {
+        return orderService.changeStatus(id, request);
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {

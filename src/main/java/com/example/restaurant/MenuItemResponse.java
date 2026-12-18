@@ -3,8 +3,8 @@ package com.example.restaurant;
 public record MenuItemResponse(
         Long id,
         String name,
-        int price,
-        boolean available,
+        Integer price,
+        Boolean available,
         Long categoryId,
         String categoryName
 ) {

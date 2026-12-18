@@ -1,10 +1,10 @@
 package com.example.restaurant;
 
+import java.util.List;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.math.BigDecimal;
-import java.util.List;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class OrderItemService {
@@ -23,38 +23,22 @@ public class OrderItemService {
 
     @Transactional
     public OrderItemResponse addItem(Long orderId, OrderItemRequest request) {
-      
-        Order order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new ResourceNotFoundException("Order not found with id " + orderId));
-
-     
-        if (order.getStatus() == OrderStatus.SERVED) {
-            throw new ConflictException("Cannot add items to a SERVED order");
-        }
-
-        MenuItem menuItem = menuItemRepository.findById(request.getMenuItemId())
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Menu item not found with id " + request.getMenuItemId()));
-
-        
-        if (!menuItem.isAvailable()) {
-            throw new ConflictException("Menu item is not available: " + menuItem.getName());
-        }
+        Order order = findOrder(orderId);
+        ensureNotServed(order, "Cannot add items to a SERVED order");
+        MenuItem menuItem = findAvailableMenuItem(request.menuItemId());
 
         OrderItem item = new OrderItem();
         item.setOrder(order);
         item.setMenuItem(menuItem);
-        item.setQuantity(request.getQuantity());
-        item.setUnitPrice(menuItem.getPrice()); 
+        item.setQuantity(request.quantity());
 
         return toResponse(orderItemRepository.save(item));
     }
 
     @Transactional(readOnly = true)
     public OrderItemsResponse getItems(Long orderId) {
-      
         if (!orderRepository.existsById(orderId)) {
-            throw new ResourceNotFoundException("Order not found with id " + orderId);
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found");
         }
 
         List<OrderItemResponse> items = orderItemRepository.findByOrderId(orderId)
@@ -62,23 +46,75 @@ public class OrderItemService {
                 .map(this::toResponse)
                 .toList();
 
-        BigDecimal total = items.stream()
-                .map(OrderItemResponse::getLineTotal)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        int total = items.stream().mapToInt(OrderItemResponse::lineTotal).sum();
 
         return new OrderItemsResponse(orderId, items, total);
     }
 
+    @Transactional(readOnly = true)
+    public OrderItemResponse getItem(Long orderId, Long itemId) {
+        findOrder(orderId);
+        return toResponse(findItem(orderId, itemId));
+    }
+
+    @Transactional
+    public OrderItemResponse updateItem(Long orderId, Long itemId, OrderItemRequest request) {
+        Order order = findOrder(orderId);
+        OrderItem item = findItem(orderId, itemId);
+        ensureNotServed(order, "Cannot change items of a SERVED order");
+        MenuItem menuItem = findAvailableMenuItem(request.menuItemId());
+
+        item.setMenuItem(menuItem);
+        item.setQuantity(request.quantity());
+
+        return toResponse(orderItemRepository.save(item));
+    }
+
+    @Transactional
+    public void deleteItem(Long orderId, Long itemId) {
+        Order order = findOrder(orderId);
+        OrderItem item = findItem(orderId, itemId);
+        ensureNotServed(order, "Cannot remove items from a SERVED order");
+
+        orderItemRepository.delete(item);
+    }
+
+    private Order findOrder(Long orderId) {
+        return orderRepository.findById(orderId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+    }
+
+    private OrderItem findItem(Long orderId, Long itemId) {
+        return orderItemRepository.findByIdAndOrderId(itemId, orderId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order item not found"));
+    }
+
+    private MenuItem findAvailableMenuItem(Long menuItemId) {
+        MenuItem menuItem = menuItemRepository.findById(menuItemId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Menu item not found"));
+
+        if (!menuItem.isAvailable()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Menu item is not available");
+        }
+        return menuItem;
+    }
+
+    private void ensureNotServed(Order order, String message) {
+        if ("SERVED".equals(order.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, message);
+        }
+    }
+
     private OrderItemResponse toResponse(OrderItem item) {
-        BigDecimal lineTotal = item.getUnitPrice()
-                .multiply(BigDecimal.valueOf(item.getQuantity()));
+        int unitPrice = item.getMenuItem().getPrice();
+        int lineTotal = unitPrice * item.getQuantity();
 
         return new OrderItemResponse(
                 item.getId(),
                 item.getMenuItem().getId(),
                 item.getMenuItem().getName(),
                 item.getQuantity(),
-                item.getUnitPrice(),
+                unitPrice,
                 lineTotal
         );
     }

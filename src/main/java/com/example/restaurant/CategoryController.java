@@ -10,9 +10,11 @@ import org.springframework.web.bind.annotation.*;
 public class CategoryController {
 
     private final CategoryService service;
+    private final MenuItemService menuItemService;
 
-    public CategoryController(CategoryService service) {
+    public CategoryController(CategoryService service, MenuItemService menuItemService) {
         this.service = service;
+        this.menuItemService = menuItemService;
     }
 
     @GetMapping
@@ -23,6 +25,11 @@ public class CategoryController {
     @GetMapping("/{id}")
     public CategoryResponse getById(@PathVariable Long id) {
         return service.getById(id);
+    }
+
+    @GetMapping("/{id}/menu-items")
+    public List<MenuItemResponse> getMenuItems(@PathVariable Long id) {
+        return menuItemService.getByCategory(id);
     }
 
     @PostMapping

@@ -25,6 +25,11 @@ public class MenuItemService {
         return toResponse(find(id));
     }
 
+    public List<MenuItemResponse> getByCategory(Long categoryId) {
+        findCategory(categoryId);
+        return repository.findByCategoryId(categoryId).stream().map(this::toResponse).toList();
+    }
+
     public MenuItemResponse create(MenuItemRequest request) {
         Category category = findCategory(request.categoryId());
         if (repository.existsByCategoryIdAndName(category.getId(), request.name())) {
@@ -57,6 +62,7 @@ public class MenuItemService {
         MenuItem item = find(id);
         try {
             repository.delete(item);
+            repository.flush();
         } catch (DataIntegrityViolationException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Menu item is used in existing orders");

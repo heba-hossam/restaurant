@@ -39,6 +39,7 @@ public class CategoryService {
         Category category = find(id);
         try {
             repository.delete(category);
+            repository.flush();
         } catch (DataIntegrityViolationException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Category still has menu items");
         }
