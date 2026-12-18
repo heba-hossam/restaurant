@@ -46,6 +46,18 @@ public class OrderService {
         }
     }
 
+    public OrderResponse changeStatus(Long id, StatusRequest request) {
+        Order order = find(id);
+        List<String> steps = List.of("NEW", "PREPARING", "SERVED");
+        String current = order.getStatus() == null ? "NEW" : order.getStatus();
+        if (steps.indexOf(request.status()) != steps.indexOf(current) + 1) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Status can only move one step forward (NEW -> PREPARING -> SERVED)");
+        }
+        order.setStatus(request.status());
+        return toResponse(orderRepository.save(order));
+    }
+
     private Order find(Long id) {
         return orderRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
@@ -54,4 +66,5 @@ public class OrderService {
     private OrderResponse toResponse(Order o) {
         return new OrderResponse(o.getId(), o.getTableNumber(), o.getStatus(), o.getOrderedAt());
     }
+
 }
